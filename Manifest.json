@@ -1,0 +1,16 @@
+{
+  "name": "SenaryoKitap",
+  "short_name": "SenaryoKitap",
+  "description": "Dizi senaryolarini kitap bolumune donusturur.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e293b",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/pwa-builder/PWABuilder/main/apps/pwabuilder/public/assets/logos/icon_512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
