@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SenaryoKitap — Dizi Senaryosundan Kitap Bölümüne</title>
+
+  <!-- PWA & Standalone Mobil Uygulama Meta Etiketleri -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SenaryoKitap" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#FAF8F5" />
+
+  <!-- Google Fonts: UI için Plus Jakarta Sans, Kitap Okuyucu için Lora -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            serif: ['Lora', 'Georgia', 'serif'],
+          },
+          colors: {
+            paper: '#FAF8F5',
+            ink: '#1E242B',
+            accent: '#B85D3B',
+            accentHover: '#9E4B2D',
+            sepiaBg: '#F4ECD8',
+            sepiaInk: '#433422',
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- PDF.js (PDF Dosyalarını Okumak İçin) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Mammoth.js (Word .docx Dosyalarını Okumak İçin) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- pdfmake (Türkçe Karakter Destekli Doğrudan PDF Oluşturmak İçin) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
+  <!-- JSZip (Gerçek Standartlara Uygun Word .docx Oluşturmak İçin) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    /* Genel Mobil Uygulama Hissi & Kaydırma İyileştirmeleri */
+    html, body {
+      background-color: #FAF8F5;
+      color: #1E242B;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    /* Kitap Okuyucu Paragraf Stilleri */
+    .book-prose p {
+      margin-bottom: 1.15em;
+      text-indent: 1.5em;
+      line-height: 1.85;
+      text-align: justify;
+      hyphens: auto;
+    }
+    .book-prose p:first-of-type {
+      text-indent: 0;
+    }
+    .book-prose h2, .book-prose h3 {
+      font-family: 'Lora', Georgia, serif;
+      font-weight: 700;
+      margin-top: 1.8em;
+      margin-bottom: 0.8em;
+      text-align: center;
+      text-indent: 0;
+    }
+    .book-prose hr {
+      border: none;
+      text-align: center;
+      margin: 2em 0;
+    }
+    .book-prose hr::after {
+      content: "✦  ✦  ✦";
+      letter-spacing: 0.5em;
+      opacity: 0.45;
+      font-size: 0.85em;
+    }
+
+    /* Yazdırma / PDF Kaydetme Stili */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        padding: 1.5cm;
+        background: #ffffff !important;
+        color: #111111 !important;
+        font-size: 12pt !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    /* Özel İnce Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(30, 36, 43, 0.2);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col bg-paper text-ink pb-28">
+
+  <!-- Üst Başlık (App Header) -->
+  <header class="sticky top-0 z-30 bg-paper/90 backdrop-blur-md border-b border-stone-200/80 px-4 py-3.5 no-print">
+    <div class="max-w-2xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-ink text-paper flex items-center justify-center shadow-sm">
+          <!-- Kitap & Senaryo İkonu -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-ink leading-tight">SenaryoKitap</h1>
+          <p class="text-[11px] font-medium text-stone-500">Dizi Senaryosundan Kitap Bölümüne</p>
+        </div>
+      </div>
+      <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100/80 text-accent border border-amber-200/70">
+        %100 Sadakat
+      </span>
+    </div>
+  </header>
+
+  <!-- Ana İçerik Alanı -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-5">
+
+    <!-- ==================== SEKME 1: DÖNÜŞTÜR ==================== -->
+    <section id="tab-convert" class="space-y-5">
+
+      <!-- Dosya Yükleme Kartı -->
+      <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-ink flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-ink text-paper text-xs flex items-center justify-center">1</span>
+            Bölüm Senaryosunu Yükle
+          </h2>
+          <button type="button" id="btn-load-sample" class="text-xs font-semibold text-accent hover:text-accentHover underline underline-offset-2 transition">
+            Örnek Senaryo Yükle
+          </button>
+        </div>
+
+        <!-- Sürükle-Bırak / Dosya Seç Alanı -->
+        <label id="drop-zone" for="file-input" class="block border-2 border-dashed border-stone-300 hover:border-accent bg-stone-50/70 hover:bg-amber-50/30 rounded-xl p-6 text-center cursor-pointer transition-all">
+          <input id="file-input" type="file" accept=".pdf,.docx,.txt,.md" class="hidden" />
+          <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-white border border-stone-200 shadow-xs flex items-center justify-center text-accent">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-ink">Senaryo dosyası seçin veya sürükleyin</p>
+          <p class="text-xs text-stone-500 mt-1">Desteklenen formatlar: <span class="font-semibold text-stone-700">PDF, Word (.docx), TXT, MD</span></p>
+        </label>
+
+        <!-- Dosya Okuma Yükleniyor Göstergesi -->
+        <div id="file-loading" class="hidden mt-3 flex items-center justify-center gap-2 text-xs font-medium text-accent bg-amber-50 py-2.5 px-3 rounded-xl">
+          <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span>Dosya metni ayrıştırılıyor...</span>
+        </div>
+
+        <!-- Yüklenen Dosya Meta Bilgileri -->
+        <div id="file-meta-card" class="hidden mt-4 bg-stone-50 border border-stone-200 rounded-xl p-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p id="meta-filename" class="text-xs font-bold text-ink truncate">senaryo.pdf</p>
+              <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                <span id="meta-words" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white border border-stone-200 text-stone-600">0 kelime</span>
+                <span id="meta-scenes" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white border border-stone-200 text-stone-600">~0 sahne</span>
+                <span id="meta-chunks" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-accent">1 parça</span>
+              </div>
+            </div>
+            <button type="button" id="btn-clear-file" class="p-1.5 text-stone-400 hover:text-red-600 rounded-lg transition" title="Dosyayı Kaldır">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <p id="meta-preview" class="mt-2.5 text-[11px] font-mono text-stone-500 bg-white border border-stone-200/70 rounded-lg p-2.5 line-clamp-3 leading-relaxed"></p>
+        </div>
+
+        <!-- Açılır/Kapanır Metin Yapıştırma Alanı -->
+        <div class="mt-3 pt-3 border-t border-stone-100">
+          <button type="button" id="btn-toggle-paste" class="w-full flex items-center justify-between text-xs font-semibold text-stone-600 hover:text-ink py-1">
+            <span>Veya senaryo metnini doğrudan yapıştır</span>
+            <svg id="paste-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          <div id="paste-container" class="hidden mt-2.5">
+            <textarea id="raw-script-input" rows="5" placeholder="INT. COFFEE SHOP - NIGHT&#10;Yağmur cama vururken..." class="w-full rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none p-3 text-xs font-mono leading-relaxed transition"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dönüştürme Ayarları Kartı -->
+      <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4 sm:p-5 space-y-4">
+        <h2 class="text-sm font-bold text-ink flex items-center gap-2">
+          <span class="w-5 h-5 rounded-full bg-ink text-paper text-xs flex items-center justify-center">2</span>
+          Kitap Bölümü Ayarları
+        </h2>
+
+        <!-- Çıktı Dili Seçimi (Segmented Control) -->
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1.5">Kitap Çıktı Dili</label>
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-stone-100 rounded-xl">
+            <button type="button" data-lang="tr" class="lang-btn py-2.5 px-3 rounded-lg text-xs font-bold transition bg-white text-ink shadow-sm">
+              🇹🇷 Türkçe Kitap Bölümü
+            </button>
+            <button type="button" data-lang="en" class="lang-btn py-2.5 px-3 rounded-lg text-xs font-semibold transition text-stone-500 hover:text-ink">
+              🇬🇧 English Book Chapter
+            </button>
+          </div>
+          <p class="text-[11px] text-stone-500 mt-1.5">İngilizce yüklediğiniz senaryoyu doğrudan akıcı Türkçe roman bölümüne çevirebilir veya İngilizce kitap bölümü olarak alabilirsiniz.</p>
+        </div>
+
+        <!-- Bölüm Başlığı -->
+        <div>
+          <label for="chapter-title-input" class="block text-xs font-semibold text-stone-700 mb-1.5">Bölüm Başlığı / Dizi Adı (İsteğe Bağlı)</label>
+          <input id="chapter-title-input" type="text" placeholder="Örn: Bölüm 1: Pilot — Yağmurlu Gece" class="w-full rounded-xl border border-stone-300 bg-stone-50/70 focus:bg-white focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none px-3.5 py-2.5 text-sm transition" />
+        </div>
+
+        <!-- Anlatım Tarzı -->
+        <div>
+          <label for="tone-select" class="block text-xs font-semibold text-stone-700 mb-1.5">Anlatım Tarzı & Bakış Açısı</label>
+          <select id="tone-select" class="w-full rounded-xl border border-stone-300 bg-stone-50/70 focus:bg-white focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none px-3.5 py-2.5 text-sm transition">
+            <option value="standard" selected>Standart Roman — Akıcı & %100 Sadık (Önerilen)</option>
+            <option value="cinematic">Akıcı & Sinematik — Görsel Detaylı Roman Dili</option>
+            <option value="literary">Detaylı Edebî — Zengin Tasvirli Roman Dili</option>
+          </select>
+        </div>
+
+        <!-- %100 Sadakat Kilidi -->
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50/60 border border-amber-200/70">
+          <div>
+            <p class="text-xs font-bold text-ink">%100 Senaryo Sadakati & Tutarlılık Kilidi</p>
+            <p class="text-[11px] text-stone-600 mt-0.5">Yeni olay/diyalog eklenmez, hiçbir sahne atlanmaz veya özetlenmez.</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input id="strict-fidelity-toggle" type="checkbox" checked class="sr-only peer" />
+            <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Dönüştürmeyi Başlat Butonu -->
+      <button type="button" id="btn-convert" class="w-full py-3.5 px-5 rounded-2xl bg-ink hover:bg-stone-800 active:scale-[0.99] text-paper font-bold text-sm shadow-md flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        <svg class="w-5 h-5 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span>Kitap Bölümüne Dönüştür</span>
+      </button>
+
+      <!-- İlerleme Durumu Paneli -->
+      <div id="progress-panel" class="hidden bg-white rounded-2xl border border-stone-200 shadow-sm p-4 space-y-3">
+        <div class="flex items-center justify-between text-xs font-bold text-ink">
+          <span id="progress-status" class="flex items-center gap-2">
+            <svg class="animate-spin h-4 w-4 text-accent" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            Bölüm parçası 1 / 1 dönüştürülüyor...
+          </span>
+          <span id="progress-percent" class="text-accent">0%</span>
+        </div>
+        <div class="w-full bg-stone-200 rounded-full h-2 overflow-hidden">
+          <div id="progress-bar" class="bg-accent h-2 rounded-full transition-all duration-300" style="width: 5%"></div>
+        </div>
+        <div class="flex items-center justify-between">
+          <p class="text-[11px] text-stone-500">Uzun senaryolar sahne bütünlüğü korunarak parça parça işlenir.</p>
+          <button type="button" id="btn-cancel-convert" class="text-xs font-semibold text-red-600 hover:underline">İptal Et</button>
+        </div>
+      </div>
+
+      <!-- Canlı / Tamamlanan Kitap Okuyucu Kartı -->
+      <div id="reader-container" class="hidden rounded-2xl border border-stone-200 shadow-sm overflow-hidden transition-colors bg-white text-ink">
+        <!-- Okuyucu Araç Çubuğu -->
+        <div class="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-stone-200/80 bg-stone-50/90 text-ink">
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btn-font-dec" class="w-8 h-8 rounded-lg bg-white border border-stone-200 hover:bg-stone-100 text-xs font-bold flex items-center justify-center" title="Yazıyı Küçült">A-</button>
+            <button type="button" id="btn-font-inc" class="w-8 h-8 rounded-lg bg-white border border-stone-200 hover:bg-stone-100 text-xs font-bold flex items-center justify-center" title="Yazıyı Büyüt">A+</button>
+            <div class="h-4 w-px bg-stone-300 mx-1"></div>
+            <button type="button" data-theme="light" class="theme-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-stone-300 text-ink">Açık</button>
+            <button type="button" data-theme="sepia" class="theme-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sepiaBg border border-amber-300/70 text-sepiaInk">Sepya</button>
+            <button type="button" data-theme="dark" class="theme-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 border border-slate-700 text-slate-100">Koyu</button>
+          </div>
+          <span id="reader-word-count" class="text-[11px] font-semibold text-stone-500">0 kelime</span>
+        </div>
+
+        <!-- Üst Hızlı İndirme Çubuğu -->
+        <div class="no-print px-4 py-3 border-b border-stone-200/80 bg-amber-50/40 text-ink">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" class="action-dl-pdf py-2 px-3 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+              PDF İndir
+            </button>
+            <button type="button" class="action-dl-docx py-2 px-3 rounded-xl bg-ink hover:bg-stone-800 text-paper text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+              Word (.docx) İndir
+            </button>
+            <button type="button" class="action-dl-txt py-2 px-3 rounded-xl bg-white border border-stone-300 hover:border-ink text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              TXT İndir
+            </button>
+            <button type="button" class="action-copy py-2 px-3 rounded-xl bg-white border border-stone-300 hover:border-ink text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              Kopyala
+            </button>
+          </div>
+        </div>
+
+        <!-- Kitap İçeriği (Yazdırma Alanı) -->
+        <article id="print-area" class="p-5 sm:p-8 font-serif transition-all" style="font-size: 17px;">
+          <h1 id="reader-title" class="text-xl sm:text-2xl font-bold text-center mb-6 pb-4 border-b border-current/15"></h1>
+          <div id="reader-content" class="book-prose"></div>
+        </article>
+
+        <!-- Alt Dışa Aktarma Butonları -->
+        <div class="no-print px-4 py-4 border-t border-stone-200/80 bg-stone-50/90 text-ink">
+          <p class="text-[11px] font-semibold text-stone-500 mb-2.5">Kitap Bölümünü İndir veya Kopyala</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" class="action-dl-pdf py-2.5 px-3 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+              PDF İndir
+            </button>
+            <button type="button" class="action-dl-docx py-2.5 px-3 rounded-xl bg-ink hover:bg-stone-800 text-paper text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+              Word (.docx) İndir
+            </button>
+            <button type="button" class="action-dl-txt py-2.5 px-3 rounded-xl bg-white border border-stone-300 hover:border-ink text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              TXT İndir
+            </button>
+            <button type="button" class="action-copy py-2.5 px-3 rounded-xl bg-white border border-stone-300 hover:border-ink text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              Kopyala
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== SEKME 2: KÜTÜPHANE ==================== -->
+    <section id="tab-library" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-ink">Kütüphanem</h2>
+          <p class="text-xs text-stone-500">Dönüştürdüğünüz bölümler cihazınızda güvenle saklanır.</p>
+        </div>
+        <span id="library-count" class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-200/80 text-stone-700">0 Bölüm</span>
+      </div>
+
+      <div id="library-list" class="space-y-3"></div>
+
+      <!-- Boş Kütüphane Durumu -->
+      <div id="library-empty" class="hidden bg-white rounded-2xl border border-stone-200 p-8 text-center">
+        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-stone-100 text-stone-400 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <p class="text-sm font-bold text-ink">Henüz kayıtlı bölüm yok</p>
+        <p class="text-xs text-stone-500 mt-1">Bir senaryo dönüştürdüğünüzde otomatik olarak buraya kaydedilir.</p>
+      </div>
+    </section>
+
+    <!-- ==================== SEKME 3: AYARLAR & KURULUM ==================== -->
+    <section id="tab-settings" class="hidden space-y-5">
+      <div>
+        <h2 class="text-lg font-bold text-ink">Ayarlar & Telefon Kurulumu</h2>
+        <p class="text-xs text-stone-500">Bağımsız kullanım ve mobil kurulum rehberi.</p>
+      </div>
+
+      <!-- Özel Gemini API Anahtarı (Bağımsız Çalıştırma İçin) -->
+      <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 sm:p-5 space-y-3">
+        <h3 class="text-sm font-bold text-ink">Gemini API Anahtarı (İsteğe Bağlı)</h3>
+        <p class="text-xs text-stone-600 leading-relaxed">
+          Uygulama bu ortamda ek ayar gerektirmeden doğrudan çalışır. Ancak bu dosyayı indirip telefonunuza veya kendi sunucunuza bağımsız kurduğunuzda ücretsiz bir <strong>Google AI Studio (Gemini) API Anahtarı</strong> girerek sınırsız kullanabilirsiniz.
+        </p>
+        <input id="custom-api-key" type="password" placeholder="AIzaSy... (Boş bırakılırsa dahili bağlantı kullanılır)" class="w-full rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-accent outline-none px-3.5 py-2.5 text-sm font-mono" />
+        <div class="flex gap-2">
+          <button type="button" id="btn-save-key" class="flex-1 py-2.5 px-4 rounded-xl bg-ink text-paper text-xs font-bold hover:bg-stone-800 transition">Anahtarı Kaydet</button>
+          <button type="button" id="btn-clear-key" class="py-2.5 px-4 rounded-xl bg-stone-100 text-stone-700 text-xs font-semibold hover:bg-stone-200 transition">Temizle</button>
+        </div>
+      </div>
+
+      <!-- Telefona Bağımsız Uygulama Olarak Kurma Rehberi -->
+      <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 sm:p-5 space-y-4">
+        <h3 class="text-sm font-bold text-ink">Telefona Bağımsız Uygulama Olarak Kurulum</h3>
+
+        <div class="space-y-3 text-xs text-stone-700 leading-relaxed">
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/80">
+            <p class="font-bold text-ink mb-1">1. Android (Chrome) — Ana Ekrana Uygulama Olarak Ekleme (PWA)</p>
+            <p>Bu sayfayı telefonunuzda Chrome ile açın, sağ üstteki <strong>üç nokta (⋮)</strong> menüsüne dokunun ve <strong>"Ana ekrana ekle" / "Uygulamayı yükle"</strong> seçeneğini seçin. Diğer uygulamalardan bağımsız simgesiyle tam ekran çalışacaktır.</p>
+          </div>
+
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/80">
+            <p class="font-bold text-ink mb-1">2. iPhone / iPad (Safari) — Ana Ekrana Ekleme</p>
+            <p>Safari'de alt ortadaki <strong>Paylaş</strong> simgesine dokunun, aşağı kaydırıp <strong>"Ana Ekrana Ekle"</strong> seçeneğine basın. Uygulama bağımsız bir iOS uygulaması gibi açılır.</p>
+          </div>
+
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/80">
+            <p class="font-bold text-ink mb-1">3. Doğrudan Android APK Dosyası Oluşturma</p>
+            <p>Bu tek dosyalık <code>index.html</code> uygulamasını ücretsiz olarak <strong>GitHub Pages</strong> veya <strong>Netlify Drop</strong> üzerine yükleyip, ardından <strong>PWABuilder.com</strong> veya <strong>WebIntoApp</strong> ile tek tıkla telefonunuza kurulabilir <code>.apk</code> paketine dönüştürebilirsiniz.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Alt Navigasyon Çubuğu (Native Mobile Bottom Bar) -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 no-print">
+    <div class="max-w-2xl mx-auto grid grid-cols-3 h-16">
+      <button type="button" data-tab="convert" class="nav-btn flex flex-col items-center justify-center gap-1 text-accent font-bold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+        </svg>
+        <span class="text-[11px]">Dönüştür</span>
+      </button>
+
+      <button type="button" data-tab="library" class="nav-btn flex flex-col items-center justify-center gap-1 text-stone-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+        <span class="text-[11px]">Kütüphane</span>
+      </button>
+
+      <button type="button" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-stone-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px]">Ayarlar</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Bildirim (Toast) Kutusu -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden max-w-[90vw] px-4 py-2.5 rounded-xl bg-ink text-paper text-xs font-semibold shadow-lg transition-all"></div>
+
+  <!-- Özel Silme Onay Modalı (confirm() yerine) -->
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+      <h3 class="text-base font-bold text-ink">Bölümü Sil</h3>
+      <p class="text-xs text-stone-600 leading-relaxed">Bu kitap bölümünü kütüphanenizden kalıcı olarak silmek istediğinize emin misiniz?</p>
+      <div class="flex gap-2 justify-end">
+        <button type="button" id="btn-cancel-delete" class="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-semibold hover:bg-stone-200">Vazgeç</button>
+        <button type="button" id="btn-confirm-delete" class="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700">Evet, Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // PDF.js Worker Yapılandırması
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // ==================== UYGULAMA DURUMU (STATE) ====================
+    const STORAGE_KEY_LIBRARY = 'senaryokitap_library_v1';
+    const STORAGE_KEY_API = 'senaryokitap_custom_api_key';
+
+    const state = {
+      scriptText: '',
+      sourceFilename: '',
+      outputLang: 'tr', // 'tr' veya 'en'
+      isConverting: false,
+      abortController: null,
+      currentBookText: '',
+      currentBookTitle: '',
+      readerFontSize: 17,
+      readerTheme: 'light',
+      pendingDeleteId: null
+    };
+
+    // ==================== DOM ELEMENTLERİ ====================
+    const el = {
+      tabs: {
+        convert: document.getElementById('tab-convert'),
+        library: document.getElementById('tab-library'),
+        settings: document.getElementById('tab-settings')
+      },
+      navBtns: document.querySelectorAll('.nav-btn'),
+      dropZone: document.getElementById('drop-zone'),
+      fileInput: document.getElementById('file-input'),
+      fileLoading: document.getElementById('file-loading'),
+      fileMetaCard: document.getElementById('file-meta-card'),
+      metaFilename: document.getElementById('meta-filename'),
+      metaWords: document.getElementById('meta-words'),
+      metaScenes: document.getElementById('meta-scenes'),
+      metaChunks: document.getElementById('meta-chunks'),
+      metaPreview: document.getElementById('meta-preview'),
+      btnClearFile: document.getElementById('btn-clear-file'),
+      btnLoadSample: document.getElementById('btn-load-sample'),
+      btnTogglePaste: document.getElementById('btn-toggle-paste'),
+      pasteContainer: document.getElementById('paste-container'),
+      pasteChevron: document.getElementById('paste-chevron'),
+      rawScriptInput: document.getElementById('raw-script-input'),
+      langBtns: document.querySelectorAll('.lang-btn'),
+      chapterTitleInput: document.getElementById('chapter-title-input'),
+      toneSelect: document.getElementById('tone-select'),
+      strictToggle: document.getElementById('strict-fidelity-toggle'),
+      btnConvert: document.getElementById('btn-convert'),
+      progressPanel: document.getElementById('progress-panel'),
+      progressStatus: document.getElementById('progress-status'),
+      progressPercent: document.getElementById('progress-percent'),
+      progressBar: document.getElementById('progress-bar'),
+      btnCancelConvert: document.getElementById('btn-cancel-convert'),
+      readerContainer: document.getElementById('reader-container'),
+      printArea: document.getElementById('print-area'),
+      readerTitle: document.getElementById('reader-title'),
+      readerContent: document.getElementById('reader-content'),
+      readerWordCount: document.getElementById('reader-word-count'),
+      btnFontDec: document.getElementById('btn-font-dec'),
+      btnFontInc: document.getElementById('btn-font-inc'),
+      themeBtns: document.querySelectorAll('.theme-btn'),
+      libraryList: document.getElementById('library-list'),
+      libraryEmpty: document.getElementById('library-empty'),
+      libraryCount: document.getElementById('library-count'),
+      customApiKey: document.getElementById('custom-api-key'),
+      btnSaveKey: document.getElementById('btn-save-key'),
+      btnClearKey: document.getElementById('btn-clear-key'),
+      toast: document.getElementById('toast'),
+      deleteModal: document.getElementById('delete-modal'),
+      btnCancelDelete: document.getElementById('btn-cancel-delete'),
+      btnConfirmDelete: document.getElementById('btn-confirm-delete')
+    };
+
+    // ==================== YARDIMCI FONKSİYONLAR ====================
+    let toastTimer = null;
+    function showToast(message, isError = false) {
+      el.toast.textContent = message;
+      el.toast.className = `fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg transition-all ${
+        isError ? 'bg-red-600 text-white' : 'bg-ink text-paper'
+      }`;
+      el.toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 3400);
+    }
+
+    function countWords(text) {
+      const cleaned = (text || '').trim();
+      return cleaned ? cleaned.split(/\s+/).length : 0;
+    }
+
+    function estimateSceneCount(text) {
+      const matches = (text || '').match(/^\s*(INT\.|EXT\.|INT\.\/EXT\.|I\/E\.|İÇ\.|DIŞ\.|SCENE\s+\d+|SAHNE\s+\d+)/gim);
+      return matches ? matches.length : Math.max(1, Math.round(countWords(text) / 350));
+    }
+
+    // Ham senaryodaki sayfa numaralarını ve CONTINUED işaretlerini temizler
+    function cleanRawScript(text) {
+      return (text || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/^\s*(?:\(CONTINUED\)|CONTINUED:?|\(MORE\)|MORE)\s*$/gim, '')
+        .replace(/^\s*(?:Page\s+\d+|\d+\.)\s*$/gim, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+
+    // Uzun senaryoları sahne başlıklarından bölerek ~5.000 karakterlik akıllı parçalara ayırır
+    function splitScriptIntoChunks(text, maxChars = 5000) {
+      const normalized = cleanRawScript(text);
+      if (normalized.length <= maxChars) return [normalized];
+
+      const lines = normalized.split('\n');
+      const sceneRegex = /^\s*(INT\.|EXT\.|INT\.\/EXT\.|I\/E\.|İÇ\.|DIŞ\.|SCENE\s+\d+|SAHNE\s+\d+)/i;
+      const chunks = [];
+      let currentChunk = '';
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const isSceneHeading = sceneRegex.test(line);
+
+        if (isSceneHeading && currentChunk.length > maxChars * 0.6) {
+          chunks.push(currentChunk.trim());
+          currentChunk = line + '\n';
+        } else if (currentChunk.length + line.length + 1 > maxChars) {
+          chunks.push(currentChunk.trim());
+          currentChunk = line + '\n';
+        } else {
+          currentChunk += line + '\n';
+        }
+      }
+      if (currentChunk.trim()) {
+        chunks.push(currentChunk.trim());
+      }
+      return chunks;
+    }
+
+    function updateScriptMetadata(text, filename = 'Yapıştırılan Senaryo') {
+      state.scriptText = text.trim();
+      state.sourceFilename = filename;
+
+      if (!state.scriptText) {
+        el.fileMetaCard.classList.add('hidden');
+        return;
+      }
+
+      const words = countWords(state.scriptText);
+      const scenes = estimateSceneCount(state.scriptText);
+      const chunks = splitScriptIntoChunks(state.scriptText).length;
+
+      el.metaFilename.textContent = filename;
+      el.metaWords.textContent = `${words.toLocaleString('tr-TR')} kelime`;
+      el.metaScenes.textContent = `~${scenes} sahne`;
+      el.metaChunks.textContent = `${chunks} parça`;
+      el.metaPreview.textContent = state.scriptText.slice(0, 260) + (state.scriptText.length > 260 ? '...' : '');
+      el.fileMetaCard.classList.remove('hidden');
+
+      if (!el.chapterTitleInput.value.trim() && filename !== 'Yapıştırılan Senaryo') {
+        el.chapterTitleInput.value = filename.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+      }
+    }
+
+    // ==================== SEKME GEÇİŞLERİ ====================
+    function switchTab(tabName) {
+      Object.keys(el.tabs).forEach(key => {
+        el.tabs[key].classList.toggle('hidden', key !== tabName);
+      });
+      el.navBtns.forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-accent', active);
+        btn.classList.toggle('font-bold', active);
+        btn.classList.toggle('text-stone-500', !active);
+        btn.classList.toggle('font-medium', !active);
+      });
+      if (tabName === 'library') renderLibrary();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    el.navBtns.forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // ==================== DOSYA OKUMA (PDF, DOCX, TXT, MD) ====================
+    async function extractTextFromPDF(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let fullText = '';
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        let lastY = null;
+        let pageText = '';
+        for (const item of textContent.items) {
+          if (lastY !== null && Math.abs(item.transform[5] - lastY) > 5) {
+            pageText += '\n';
+          } else if (lastY !== null) {
+            pageText += ' ';
+          }
+          pageText += item.str;
+          lastY = item.transform[5];
+        }
+        fullText += pageText + '\n\n';
+      }
+      return fullText;
+    }
+
+    async function extractTextFromDocx(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      return result.value;
+    }
+
+    function extractTextFromPlain(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(e.target.result);
+        reader.onerror = () => reject(new Error('Dosya okunamadı.'));
+        reader.readAsText(file, 'UTF-8');
+      });
+    }
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!['pdf', 'docx', 'txt', 'md'].includes(ext)) {
+        showToast('Sadece PDF, Word (.docx), TXT ve MD dosyaları desteklenir.', true);
+        return;
+      }
+
+      el.fileLoading.classList.remove('hidden');
+      try {
+        let extracted = '';
+        if (ext === 'pdf') {
+          extracted = await extractTextFromPDF(file);
+        } else if (ext === 'docx') {
+          extracted = await extractTextFromDocx(file);
+        } else {
+          extracted = await extractTextFromPlain(file);
+        }
+
+        if (!extracted || !extracted.trim()) {
+          throw new Error('Dosyadan metin çıkarılamadı. PDF taranmış görüntü olabilir.');
+        }
+
+        el.rawScriptInput.value = extracted;
+        updateScriptMetadata(extracted, file.name);
+        showToast('Senaryo başarıyla yüklendi!');
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Dosya okunurken bir hata oluştu.', true);
+      } finally {
+        el.fileLoading.classList.add('hidden');
+      }
+    }
+
+    el.fileInput.addEventListener('change', e => handleFileUpload(e.target.files[0]));
+
+    el.dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      el.dropZone.classList.add('border-accent', 'bg-amber-50/40');
+    });
+    el.dropZone.addEventListener('dragleave', () => {
+      el.dropZone.classList.remove('border-accent', 'bg-amber-50/40');
+    });
+    el.dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      el.dropZone.classList.remove('border-accent', 'bg-amber-50/40');
+      handleFileUpload(e.dataTransfer.files[0]);
+    });
+
+    el.btnClearFile.addEventListener('click', () => {
+      state.scriptText = '';
+      state.sourceFilename = '';
+      el.fileInput.value = '';
+      el.rawScriptInput.value = '';
+      el.fileMetaCard.classList.add('hidden');
+    });
+
+    el.btnTogglePaste.addEventListener('click', () => {
+      el.pasteContainer.classList.toggle('hidden');
+      el.pasteChevron.classList.toggle('rotate-180');
+    });
+
+    el.rawScriptInput.addEventListener('input', () => {
+      updateScriptMetadata(el.rawScriptInput.value, state.sourceFilename || 'Yapıştırılan Senaryo');
+    });
+
+    // Örnek İngilizce Dizi Senaryosu
+    const SAMPLE_SCRIPT = `THE LAST SIGNAL - Episode 101: "Dead Frequency"
+
+FADE IN:
+
+INT. OBSERVATORY CONTROL ROOM - NIGHT
+
+Rain lashes against the tall arched windows. Dim amber light glows from rows of vintage radio consoles.
+
+DR. ELENA VANCE (38), sharp-eyed, exhausted, adjusts a brass frequency dial. Static crackles through the speakers.
+
+Beside her, MARCUS CHEN (29), holding a lukewarm paper cup of coffee, watches the oscilloscope. The green waveform is flat.
+
+MARCUS
+We've been scanning the northern sector for six hours, Elena. There's nothing up there except weather balloons and dead satellites.
+
+ELENA
+(without looking up)
+Then explain why the military shut down the civilian relay twenty minutes ago.
+
+Marcus pauses. He sets the coffee cup down on a stack of star charts.
+
+MARCUS
+Maybe it's just routine maintenance.
+
+Suddenly, a sharp, rhythmic PULSE cuts through the static. Three short tones, one long. The green line on the oscilloscope spikes violently.
+
+Elena freezes. Her hand hovers over the dial.
+
+ELENA
+That's not maintenance. Record it. Now!
+
+Marcus lunges for the tape deck and hits the red button. The reels begin to spin.
+
+EXT. OBSERVATORY ROOFTOP - CONTINUOUS
+
+Wind howls across the wet concrete. The massive steel dish slowly rotates toward the dark horizon, groaning against the storm.
+
+INT. OBSERVATORY CONTROL ROOM - CONTINUOUS
+
+The pulse repeats. Clearer this time. Underneath the tones, a faint, distorted HUMAN VOICE whispers through the speaker.
+
+DISTORTED VOICE (O.S.)
+...do not answer... they are already listening...
+
+The room goes dead silent except for the rain. Elena and Marcus stare at each other.
+
+FADE OUT.`;
+
+    el.btnLoadSample.addEventListener('click', () => {
+      el.rawScriptInput.value = SAMPLE_SCRIPT;
+      el.chapterTitleInput.value = 'Bölüm 1: Ölü Frekans (Pilot)';
+      updateScriptMetadata(SAMPLE_SCRIPT, 'The_Last_Signal_S01E01.txt');
+      showToast('Örnek İngilizce dizi senaryosu yüklendi.');
+    });
+
+    // Dil Seçimi
+    el.langBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.outputLang = btn.dataset.lang;
+        el.langBtns.forEach(b => {
+          const active = b.dataset.lang === state.outputLang;
+          b.className = `lang-btn py-2.5 px-3 rounded-lg text-xs transition ${
+            active ? 'font-bold bg-white text-ink shadow-sm' : 'font-semibold text-stone-500 hover:text-ink'
+          }`;
+        });
+      });
+    });
+
+    // ==================== GEMINI API DÖNÜŞTÜRME MOTORU ====================
+    function buildSystemPrompt(lang, tone, strictFidelity) {
+      const isTr = lang === 'tr';
+      const targetLangName = isTr
+        ? 'TÜRKÇE (doğal, akıcı, -di\'li geçmiş zamanlı edebî roman Türkçesi)'
+        : 'ENGLISH (natural, fluent, past-tense publishable literary novel English)';
+
+      const toneDesc = {
+        standard: isTr
+          ? 'Üçüncü tekil şahıs, geçmiş zamanlı (-di\'li), akıcı ve senaryoya %100 sadık standart roman anlatımı.'
+          : 'Third-person past-tense, fluent, and 100% faithful standard novel prose.',
+        cinematic: isTr
+          ? 'Üçüncü tekil şahıs, geçmiş zamanlı, görsel detayları ve atmosferi canlı aktaran sinematik roman dili.'
+          : 'Third-person past-tense, vivid cinematic novel prose capturing visual details.',
+        literary: isTr
+          ? 'Üçüncü tekil şahıs, geçmiş zamanlı, zengin edebî roman dili ve derinlikli betimlemeler.'
+          : 'Third-person past-tense, rich literary novel prose with immersive descriptions.'
+      }[tone] || 'Üçüncü tekil şahıs, geçmiş zamanlı roman anlatımı.';
+
+      const exampleBlock = isTr
+        ? `SOMUT DÖNÜŞÜM ÖRNEĞİ (KESİNLİKLE BU FORMATTA YAZ):
+[YANLIŞ - SENARYO FORMATI - ASLA BÖYLE YAZMA]:
+DANIELS
+Vay be. Bu adam tam bir kuralcı.
+
+JAKE
+Evet! Teşekkürler!
+
+[DOĞRU - KİTAP BÖLÜMÜ FORMATI - HER ZAMAN BÖYLE YAZ]:
+Dedektif Daniels gözlerini kısarak araya girdi. "Vay be," dedi. "Bu adam tam bir kuralcı."
+Jake rahatlamış bir nefes vererek ona döndü. "Evet! Teşekkürler!"`
+        : `CONCRETE TRANSFORMATION EXAMPLE (ALWAYS WRITE LIKE THIS):
+[WRONG - SCREENPLAY FORMAT - NEVER WRITE LIKE THIS]:
+DANIELS
+Whoa. This guy is a total stickler.
+
+JAKE
+Yes! Thank you!
+
+[CORRECT - NOVEL PROSE FORMAT - ALWAYS WRITE LIKE THIS]:
+Detective Daniels stepped in, narrowing her eyes. "Whoa," she said. "This guy is a total stickler."
+Jake turned to her with a relieved grin. "Yes! Thank you!"`;
+
+      return `Sen profesyonel bir roman uyarlama yazarısın. Görevin, verilen TV dizisi bölüm senaryosunu BAŞTAN SONA, İLK CÜMLEDEN İTİBAREN eksiksiz bir KİTAP BÖLÜMÜNE (roman düzyazısına) dönüştürmektir.
+
+HEDEF ÇIKTI DİLİ: ${targetLangName}
+ANLATIM TARZI: ${toneDesc}
+
+KESİN YASAKLAR (İHLAL EDİLEMEZ):
+1. ASLA tek başına büyük harfli karakter adı başlıkları yazma (Örn: "JAKE", "AMY", "DANIELS" gibi ayrı satırda karakter isimleri KESİNLİKLE YASAKTIR).
+2. ASLA senaryo sahne başlıkları (INT., EXT., İÇ., DIŞ., GÜN, GECE), geçişler (FADE IN:, CUT TO:, DISSOLVE TO:) veya parantez içi teknik notlar ((V.O.), (O.S.), (CONT'D)) yazma.
+3. ASLA şimdiki zamanlı sahne direktifi ("girer", "bakar", "walks in") kullanma; TÜM metni akıcı GEÇMİŞ ZAMANLI roman anlatımıyla yaz.
+4. HER DİYALOĞU tırnak işaretleri ("...") içinde, doğal konuşma fiilleri ve aksiyon betimlemeleriyle roman paragraflarına yedir.
+5. ${strictFidelity ? '%100 SENARYO SADAKATİ: Senaryodaki hiçbir sahneyi, espriyi, aksiyonu veya diyaloğu ATLAMA ve ÖZETLEME. Senaryoda olmayan yeni olay veya uydurma diyalog EKLEME.' : 'Senaryo akışına ve diyaloglarına sadık kal.'}
+6. Sahne değişimlerinde gerektiğinde sadece "---" ayırıcı kullan. Yanıtına "İşte bölüm", "Çeviri:" gibi açıklama ekleme; doğrudan roman metnini yaz.
+
+${exampleBlock}`;
+    }
+
+    // Çıktıda senaryo formatı sızıntısı (BÜYÜK HARFLİ karakter başlıkları veya INT./EXT.) olup olmadığını denetler
+    function detectScreenplayLeakage(text) {
+      const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
+      let uppercaseCueCount = 0;
+      const sluglineRegex = /^(INT\.|EXT\.|INT\.\/EXT\.|I\/E\.|İÇ\.|DIŞ\.|FADE IN:|FADE OUT\.|CUT TO:)/i;
+      const cueRegex = /^[A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9\s.'-]{1,28}(\s*\((V\.O\.|O\.S\.|CONT'D)\))?$/;
+
+      for (const line of lines) {
+        if (sluglineRegex.test(line)) return true;
+        if (cueRegex.test(line) && !/^(BÖLÜM|CHAPTER|PART|I+|V+|X+|\*+)$/i.test(line) && !/[.!?]$/.test(line)) {
+          uppercaseCueCount++;
+          if (uppercaseCueCount >= 2) return true;
+        }
+      }
+      return false;
+    }
+
+    async function callGeminiWithRetry(systemPrompt, userPrompt, signal) {
+      const customKey = (localStorage.getItem(STORAGE_KEY_API) || '').trim();
+      const apiKey = customKey || "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{ parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] }
+      };
+
+      const delays = [1000, 2000, 4000, 8000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal
+          });
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            if (response.status === 429 || response.status >= 500) {
+              throw new Error(`HTTP_${response.status}`);
+            }
+            throw new Error(errData?.error?.message || `API Hatası (${response.status})`);
+          }
+
+          const result = await response.json();
+          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Model boş yanıt döndürdü.');
+          return text.trim();
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          if (attempt < delays.length && (err.message.startsWith('HTTP_') || err.name === 'TypeError')) {
+            await new Promise(res => setTimeout(res, delays[attempt]));
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    // Düz metni güvenli HTML kitap paragraflarına dönüştürür
+    function renderBookProse(title, rawText) {
+      el.readerTitle.textContent = title || (state.outputLang === 'tr' ? 'Kitap Bölümü' : 'Book Chapter');
+      const blocks = rawText.split(/\n\s*\n/);
+      const html = blocks.map(block => {
+        const trimmed = block.trim();
+        if (!trimmed) return '';
+        if (/^(\*\*\*|---|✦)$/.test(trimmed)) return '<hr />';
+        const escaped = trimmed
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*(.*?)\*/g, '<em>$1</em>')
+          .replace(/\n/g, '<br />');
+        if (trimmed.startsWith('## ')) {
+          return `<h2>${escaped.slice(3)}</h2>`;
+        }
+        return `<p>${escaped}</p>`;
+      }).join('');
+
+      el.readerContent.innerHTML = html;
+      el.readerWordCount.textContent = `${countWords(rawText).toLocaleString('tr-TR')} kelime`;
+      el.readerContainer.classList.remove('hidden');
+    }
+
+    el.btnConvert.addEventListener('click', async () => {
+      if (!state.scriptText) {
+        showToast('Lütfen önce bir senaryo dosyası yükleyin veya metin yapıştırın.', true);
+        return;
+      }
+
+      state.isConverting = true;
+      state.abortController = new AbortController();
+      el.btnConvert.disabled = true;
+      el.progressPanel.classList.remove('hidden');
+
+      const chunks = splitScriptIntoChunks(state.scriptText);
+      const systemPrompt = buildSystemPrompt(state.outputLang, el.toneSelect.value, el.strictToggle.checked);
+      const chapterTitle = el.chapterTitleInput.value.trim() || (state.outputLang === 'tr' ? 'Bölüm 1' : 'Chapter 1');
+
+      let accumulatedBook = '';
+      let previousEnding = '';
+
+      try {
+        for (let i = 0; i < chunks.length; i++) {
+          const percent = Math.round((i / chunks.length) * 100);
+          el.progressBar.style.width = `${Math.max(8, percent)}%`;
+          el.progressPercent.textContent = `${percent}%`;
+          el.progressStatus.innerHTML = `
+            <svg class="animate-spin h-4 w-4 text-accent" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            Parça ${i + 1} / ${chunks.length} kitap bölümüne dönüştürülüyor...
+          `;
+
+          let userPrompt = `Aşağıdaki dizi senaryosu parçasını (${i + 1}/${chunks.length}) HİÇBİR senaryo formatı (büyük harfli karakter başlığı, INT./EXT., şimdiki zaman) bırakmadan, doğrudan geçmiş zamanlı KİTAP BÖLÜMÜ (roman düzyazısı) olarak yaz:\n\n`;
+          if (previousEnding) {
+            userPrompt += `[ÖNCEKİ PARÇANIN SONU — TON, ZAMAN KİPİ VE SÜREKLİLİK İÇİN REFERANS, TEKRAR YAZMA]:\n${previousEnding}\n\n[DÖNÜŞTÜRÜLECEK YENİ SENARYO PARÇASI]:\n`;
+          }
+          userPrompt += chunks[i];
+
+          let convertedChunk = await callGeminiWithRetry(systemPrompt, userPrompt, state.abortController.signal);
+
+          // Otomatik Format Denetimi & Kendini Düzeltme Döngüsü (En fazla 2 düzeltme)
+          let repairAttempt = 0;
+          while (detectScreenplayLeakage(convertedChunk) && repairAttempt < 2) {
+            repairAttempt++;
+            el.progressStatus.innerHTML = `
+              <svg class="animate-spin h-4 w-4 text-accent" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+              </svg>
+              Parça ${i + 1} / ${chunks.length} format kontrolünden geçiyor (düzeltme ${repairAttempt}/2)...
+            `;
+            const repairPrompt = `DİKKAT: Aşağıdaki metinde hâlâ senaryo formatı (ayrı satırda büyük harfli karakter adları veya sahne başlıkları) tespit edildi.
+Bu metni %100 aynı olaylar ve aynı diyaloglarla, TEK BİR büyük harfli karakter başlığı bile bırakmadan, tüm diyalogları tırnak ("...") içine alarak akıcı geçmiş zamanlı ROMAN DÜZYAZISI şeklinde yeniden yaz:\n\n${convertedChunk}`;
+            convertedChunk = await callGeminiWithRetry(systemPrompt, repairPrompt, state.abortController.signal);
+          }
+
+          accumulatedBook += (accumulatedBook ? '\n\n' : '') + convertedChunk;
+
+          // Sonraki parça için doğrulanmış roman metninin son ~800 karakterini bağlam olarak aktar
+          previousEnding = convertedChunk.slice(-800);
+
+          state.currentBookText = accumulatedBook;
+          state.currentBookTitle = chapterTitle;
+          renderBookProse(chapterTitle, accumulatedBook);
+        }
+
+        el.progressBar.style.width = '100%';
+        el.progressPercent.textContent = '100%';
+        saveToLibrary({
+          id: Date.now().toString(),
+          title: chapterTitle,
+          sourceFilename: state.sourceFilename || 'Senaryo',
+          lang: state.outputLang,
+          wordCount: countWords(accumulatedBook),
+          date: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }),
+          content: accumulatedBook
+        });
+
+        showToast('Kitap bölümü hazır ve kütüphaneye kaydedildi!');
+        el.readerContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          showToast('Dönüştürme iptal edildi.');
+        } else {
+          console.error(err);
+          showToast('Hata: ' + (err.message || 'Dönüştürme tamamlanamadı.'), true);
+        }
+      } finally {
+        state.isConverting = false;
+        el.btnConvert.disabled = false;
+        setTimeout(() => el.progressPanel.classList.add('hidden'), 600);
+      }
+    });
+
+    el.btnCancelConvert.addEventListener('click', () => {
+      if (state.abortController) state.abortController.abort();
+    });
+
+    // ==================== OKUYUCU KONTROLLERİ & DIŞA AKTARMA ====================
+    el.btnFontDec.addEventListener('click', () => {
+      state.readerFontSize = Math.max(13, state.readerFontSize - 1);
+      el.printArea.style.fontSize = `${state.readerFontSize}px`;
+    });
+    el.btnFontInc.addEventListener('click', () => {
+      state.readerFontSize = Math.min(24, state.readerFontSize + 1);
+      el.printArea.style.fontSize = `${state.readerFontSize}px`;
+    });
+
+    el.themeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.theme;
+        state.readerTheme = theme;
+        el.printArea.classList.remove('bg-white', 'text-ink', 'bg-sepiaBg', 'text-sepiaInk', 'bg-slate-900', 'text-slate-100');
+        if (theme === 'sepia') {
+          el.printArea.classList.add('bg-sepiaBg', 'text-sepiaInk');
+        } else if (theme === 'dark') {
+          el.printArea.classList.add('bg-slate-900', 'text-slate-100');
+        } else {
+          el.printArea.classList.add('bg-white', 'text-ink');
+        }
+      });
+    });
+
+    function safeFileBase() {
+      return (state.currentBookTitle || 'kitap_bolumu').replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ _-]/g, '').trim().replace(/\s+/g, '_') || 'kitap_bolumu';
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // 1. Panoya Kopyalama (iFrame uyumlu execCommand ile)
+    function copyBookText() {
+      if (!state.currentBookText) return;
+      const fullText = `${state.currentBookTitle}\n\n${state.currentBookText}`;
+      const ta = document.createElement('textarea');
+      ta.value = fullText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Kitap bölümü panoya kopyalandı!');
+      } catch {
+        showToast('Kopyalama başarısız oldu.', true);
+      }
+      document.body.removeChild(ta);
+    }
+
+    // 2. Doğrudan UTF-8 BOM Destekli .TXT İndirme
+    function downloadTxt() {
+      if (!state.currentBookText) return;
+      const content = `\uFEFF${state.currentBookTitle}\n\n${state.currentBookText}`;
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      downloadBlob(blob, `${safeFileBase()}.txt`);
+      showToast('TXT dosyası indirildi.');
+    }
+
+    // 3. Doğrudan Türkçe Karakter Destekli .PDF İndirme (pdfmake)
+    function downloadPdf() {
+      if (!state.currentBookText) return;
+      if (typeof pdfMake === 'undefined') {
+        showToast('PDF kütüphanesi yüklenemedi, lütfen internet bağlantınızı kontrol edin.', true);
+        return;
+      }
+      try {
+        const blocks = state.currentBookText.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+        const content = [
+          {
+            text: state.currentBookTitle || 'Kitap Bölümü',
+            style: 'chapterTitle',
+            alignment: 'center',
+            margin: [0, 0, 0, 22]
+          }
+        ];
+
+        blocks.forEach((block, idx) => {
+          if (/^(\*\*\*|---|✦)$/.test(block)) {
+            content.push({
+              text: '*   *   *',
+              alignment: 'center',
+              color: '#777777',
+              margin: [0, 14, 0, 14]
+            });
+          } else if (block.startsWith('## ')) {
+            content.push({
+              text: block.slice(3).replace(/\*\*/g, ''),
+              style: 'subHeading',
+              alignment: 'center',
+              margin: [0, 16, 0, 10]
+            });
+          } else {
+            const cleanText = block.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+            content.push({
+              text: cleanText,
+              style: 'bodyText',
+              leadingIndent: idx === 0 ? 0 : 18,
+              margin: [0, 0, 0, 9]
+            });
+          }
+        });
+
+        const docDefinition = {
+          pageSize: 'A4',
+          pageMargins: [58, 64, 58, 64],
+          defaultStyle: {
+            font: 'Roboto',
+            fontSize: 11.5,
+            lineHeight: 1.55,
+            color: '#1E242B'
+          },
+          styles: {
+            chapterTitle: { fontSize: 18, bold: true, color: '#111827' },
+            subHeading: { fontSize: 13.5, bold: true, color: '#1E242B' },
+            bodyText: { alignment: 'justify' }
+          },
+          footer: function (currentPage, pageCount) {
+            return {
+              text: `${currentPage} / ${pageCount}`,
+              alignment: 'center',
+              fontSize: 9,
+              color: '#888888',
+              margin: [0, 16, 0, 0]
+            };
+          },
+          content
+        };
+
+        pdfMake.createPdf(docDefinition).download(`${safeFileBase()}.pdf`);
+        showToast('PDF dosyası oluşturuldu ve indiriliyor...');
+      } catch (err) {
+        console.error(err);
+        showToast('PDF oluşturulurken hata oluştu.', true);
+      }
+    }
+
+    // 4. Doğrudan Standartlara Uygun Gerçek Word (.docx) İndirme (JSZip OOXML)
+    function escapeXml(str) {
+      return (str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    async function downloadDocx() {
+      if (!state.currentBookText) return;
+      if (typeof JSZip === 'undefined') {
+        showToast('Word (.docx) kütüphanesi yüklenemedi.', true);
+        return;
+      }
+      try {
+        const zip = new JSZip();
+
+        zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`);
+
+        zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`);
+
+        zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`);
+
+        zip.file('word/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:rPr>
+      <w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:cs="Georgia"/>
+      <w:sz w:val="23"/>
+      <w:color w:val="1E242B"/>
+    </w:rPr>
+    <w:pPr>
+      <w:spacing w:after="160" w:line="340" w:lineRule="auto"/>
+      <w:jc w:val="both"/>
+    </w:pPr>
+  </w:style>
+</w:styles>`);
+
+        const titleXml = `<w:p>
+  <w:pPr>
+    <w:jc w:val="center"/>
+    <w:spacing w:before="120" w:after="360"/>
+  </w:pPr>
+  <w:r>
+    <w:rPr>
+      <w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/>
+      <w:b/>
+      <w:sz w:val="36"/>
+    </w:rPr>
+    <w:t>${escapeXml(state.currentBookTitle || 'Kitap Bölümü')}</w:t>
+  </w:r>
+</w:p>`;
+
+        const blocks = state.currentBookText.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+        const bodyXml = blocks.map((block, idx) => {
+          if (/^(\*\*\*|---|✦)$/.test(block)) {
+            return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="200" w:after="200"/></w:pPr><w:r><w:t>*   *   *</w:t></w:r></w:p>`;
+          }
+          const clean = block.replace(/^##\s+/, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+          const indentAttr = idx === 0 ? '' : '<w:ind w:firstLine="360"/>';
+          return `<w:p><w:pPr>${indentAttr}<w:jc w:val="both"/><w:spacing w:after="160" w:line="340" w:lineRule="auto"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(clean)}</w:t></w:r></w:p>`;
+        }).join('\n');
+
+        zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${titleXml}
+    ${bodyXml}
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`);
+
+        const blob = await zip.generateAsync({
+          type: 'blob',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        });
+        downloadBlob(blob, `${safeFileBase()}.docx`);
+        showToast('Word (.docx) dosyası indirildi.');
+      } catch (err) {
+        console.error(err);
+        showToast('Word (.docx) oluşturulurken hata oluştu.', true);
+      }
+    }
+
+    // Üst ve alt tüm indirme/kopyalama butonlarını bağla
+    document.querySelectorAll('.action-dl-pdf').forEach(btn => btn.addEventListener('click', downloadPdf));
+    document.querySelectorAll('.action-dl-docx').forEach(btn => btn.addEventListener('click', downloadDocx));
+    document.querySelectorAll('.action-dl-txt').forEach(btn => btn.addEventListener('click', downloadTxt));
+    document.querySelectorAll('.action-copy').forEach(btn => btn.addEventListener('click', copyBookText));
+
+    // ==================== YEREL KÜTÜPHANE (localStorage) ====================
+    function getLibrary() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY_LIBRARY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveToLibrary(item) {
+      const lib = getLibrary();
+      lib.unshift(item);
+      localStorage.setItem(STORAGE_KEY_LIBRARY, JSON.stringify(lib.slice(0, 30)));
+    }
+
+    function renderLibrary() {
+      const lib = getLibrary();
+      el.libraryCount.textContent = `${lib.length} Bölüm`;
+      el.libraryList.innerHTML = '';
+
+      if (lib.length === 0) {
+        el.libraryEmpty.classList.remove('hidden');
+        return;
+      }
+      el.libraryEmpty.classList.add('hidden');
+
+      lib.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-stone-200 shadow-xs p-4 flex items-center justify-between gap-3';
+        card.innerHTML = `
+          <div class="min-w-0 flex-1 cursor-pointer open-chapter">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${item.lang === 'tr' ? 'bg-amber-100 text-accent' : 'bg-slate-100 text-slate-700'}">
+                ${item.lang === 'tr' ? 'TR' : 'EN'}
+              </span>
+              <h3 class="text-sm font-bold text-ink truncate">${item.title}</h3>
+            </div>
+            <p class="text-[11px] text-stone-500 mt-1 truncate">${item.sourceFilename} • ${item.wordCount.toLocaleString('tr-TR')} kelime • ${item.date}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" class="open-chapter px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-ink hover:text-paper text-xs font-semibold transition">Oku</button>
+            <button type="button" class="delete-chapter p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition" title="Sil">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        `;
+
+        card.querySelectorAll('.open-chapter').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.currentBookTitle = item.title;
+            state.currentBookText = item.content;
+            state.outputLang = item.lang;
+            renderBookProse(item.title, item.content);
+            switchTab('convert');
+            setTimeout(() => el.readerContainer.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+          });
+        });
+
+        card.querySelector('.delete-chapter').addEventListener('click', () => {
+          state.pendingDeleteId = item.id;
+          el.deleteModal.classList.remove('hidden');
+        });
+
+        el.libraryList.appendChild(card);
+      });
+    }
+
+    el.btnCancelDelete.addEventListener('click', () => {
+      state.pendingDeleteId = null;
+      el.deleteModal.classList.add('hidden');
+    });
+
+    el.btnConfirmDelete.addEventListener('click', () => {
+      if (state.pendingDeleteId) {
+        const lib = getLibrary().filter(i => i.id !== state.pendingDeleteId);
+        localStorage.setItem(STORAGE_KEY_LIBRARY, JSON.stringify(lib));
+        renderLibrary();
+        showToast('Bölüm kütüphaneden silindi.');
+      }
+      state.pendingDeleteId = null;
+      el.deleteModal.classList.add('hidden');
+    });
+
+    // ==================== AYARLAR (ÖZEL API ANAHTARI) ====================
+    el.customApiKey.value = localStorage.getItem(STORAGE_KEY_API) || '';
+
+    el.btnSaveKey.addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEY_API, el.customApiKey.value.trim());
+      showToast('API anahtarı kaydedildi.');
+    });
+
+    el.btnClearKey.addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY_API);
+      el.customApiKey.value = '';
+      showToast('Özel API anahtarı temizlendi.');
+    });
+  </script>
+</body>
+</html>
