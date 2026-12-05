@@ -149,24 +149,28 @@
               <button onclick="changeFontSize(1)" class="w-7 h-7 rounded-lg border border-slate-300 text-xs font-bold">A+</button>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="downloadPDF()" class="py-2 bg-rose-600 text-white text-xs font-semibold rounded-xl">PDF İndir</button>
-            <button onclick="downloadDOCX()" class="py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl">Word (.docx)</button>
-            <button onclick="downloadTXT()" class="py-2 bg-slate-700 text-white text-xs font-semibold rounded-xl">TXT İndir</button>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button onclick="downloadPDF()" class="py-2 bg-rose-600 text-white text-xs font-semibold rounded-xl active:scale-95 transition">PDF</button>
+            <button onclick="downloadDOCX()" class="py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl active:scale-95 transition">Word</button>
+            <button onclick="downloadTXT()" class="py-2 bg-slate-700 text-white text-xs font-semibold rounded-xl active:scale-95 transition">TXT</button>
+            <button onclick="copyBookText()" class="py-2 bg-emerald-600 text-white text-xs font-semibold rounded-xl active:scale-95 transition">Kopyala</button>
           </div>
+          <p id="exportStatus" class="text-[11px] text-emerald-700 font-medium text-center hidden"></p>
         </div>
 
         <!-- Kitap İçeriği -->
         <article id="readerCard" class="theme-light rounded-2xl border border-slate-200 p-6 shadow-sm book-font">
-          <h2 id="readerTitle" class="text-xl font-bold mb-5 text-center"></h2>
+          <h2 id="readerTitle" class="text-xl font-bold mb-1.5 text-center"></h2>
+          <p id="readerStats" class="text-xs text-center opacity-60 mb-5 font-sans"></p>
           <div id="readerContent" class="book-prose text-[16px]"></div>
         </article>
 
         <!-- Alt İndirme Çubuğu -->
-        <div class="grid grid-cols-3 gap-2 pb-4">
-          <button onclick="downloadPDF()" class="py-2.5 bg-rose-600 text-white text-xs font-semibold rounded-xl">PDF İndir</button>
-          <button onclick="downloadDOCX()" class="py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-xl">Word (.docx)</button>
-          <button onclick="downloadTXT()" class="py-2.5 bg-slate-700 text-white text-xs font-semibold rounded-xl">TXT İndir</button>
+        <div class="grid grid-cols-4 gap-1.5 pb-4">
+          <button onclick="downloadPDF()" class="py-2.5 bg-rose-600 text-white text-xs font-semibold rounded-xl active:scale-95 transition">PDF</button>
+          <button onclick="downloadDOCX()" class="py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-xl active:scale-95 transition">Word</button>
+          <button onclick="downloadTXT()" class="py-2.5 bg-slate-700 text-white text-xs font-semibold rounded-xl active:scale-95 transition">TXT</button>
+          <button onclick="copyBookText()" class="py-2.5 bg-emerald-600 text-white text-xs font-semibold rounded-xl active:scale-95 transition">Kopyala</button>
         </div>
       </div>
     </section>
@@ -246,6 +250,12 @@
       firstperson: 'Birinci tekil şahıs ("ben" dili) bakış açısıyla, sahnenin ana karakterinin gözünden ve anlatımıyla yaz.'
     };
 
+    function countWords(text) {
+      if (!text) return 0;
+      const cleaned = text.replace(/---/g, ' ').trim();
+      return cleaned ? cleaned.split(/\s+/).length : 0;
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('apiKeyInput').value = localStorage.getItem('sk_api_key') || '';
       document.getElementById('modelInput').value = localStorage.getItem('sk_model') || 'gemini-3.5-flash-lite';
@@ -287,7 +297,9 @@
 
     const scriptInput = document.getElementById('scriptInput');
     scriptInput.addEventListener('input', () => {
-      document.getElementById('charCount').textContent = scriptInput.value.length.toLocaleString('tr-TR') + ' karakter';
+      const len = scriptInput.value.length;
+      const words = countWords(scriptInput.value);
+      document.getElementById('charCount').textContent = `${words.toLocaleString('tr-TR')} kelime • ${len.toLocaleString('tr-TR')} karakter`;
     });
 
     document.getElementById('fileInput').addEventListener('change', async (e) => {
@@ -325,7 +337,7 @@
         }
         scriptInput.value = text.trim();
         scriptInput.dispatchEvent(new Event('input'));
-        status.textContent = `Yüklendi: ${file.name} (${text.length.toLocaleString('tr-TR')} karakter)`;
+        status.textContent = `Yüklendi: ${file.name} (${countWords(text).toLocaleString('tr-TR')} kelime)`;
       } catch (err) {
         status.textContent = 'Hata: ' + err.message;
       }
@@ -474,7 +486,12 @@ ${chunks[i]}
     function displayBook(title, text) {
       currentBookTitle = title;
       currentBookText = text;
+      const words = countWords(text);
+      const readMin = Math.max(1, Math.round(words / 200));
+
       document.getElementById('readerTitle').textContent = title;
+      document.getElementById('readerStats').textContent = `${words.toLocaleString('tr-TR')} kelime • ~${readMin} dk okuma`;
+
       const html = text.split(/\n{2,}/).map(p => {
         const trimmed = p.trim();
         if (trimmed === '---' || trimmed === '***') return '<hr />';
@@ -498,7 +515,7 @@ ${chunks[i]}
 
     function saveToLibrary(title, lang, content) {
       const list = JSON.parse(localStorage.getItem('sk_library') || '[]');
-      list.unshift({ id: Date.now(), title, lang, content, date: new Date().toLocaleDateString('tr-TR') });
+      list.unshift({ id: Date.now(), title, lang, content, words: countWords(content), date: new Date().toLocaleDateString('tr-TR') });
       localStorage.setItem('sk_library', JSON.stringify(list.slice(0, 30)));
       renderLibrary();
     }
@@ -511,15 +528,18 @@ ${chunks[i]}
         container.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs text-slate-500">Henüz kayıtlı bölüm yok.</div>';
         return;
       }
-      container.innerHTML = list.map(item => `
+      container.innerHTML = list.map(item => {
+        const w = item.words || countWords(item.content);
+        return `
         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-3">
           <div class="min-w-0 cursor-pointer flex-1" onclick="openFromLibrary(${item.id})">
             <h3 class="font-semibold text-sm text-slate-900 truncate">${item.title}</h3>
-            <p class="text-[11px] text-slate-500">${item.date} • ${item.lang === 'tr' ? 'Türkçe' : 'English'} • ${item.content.length.toLocaleString('tr-TR')} karakter</p>
+            <p class="text-[11px] text-slate-500">${item.date} • ${item.lang === 'tr' ? 'Türkçe' : 'English'} • ${w.toLocaleString('tr-TR')} kelime</p>
           </div>
           <button onclick="deleteFromLibrary(${item.id})" class="text-xs text-rose-600 font-semibold px-2.5 py-1.5 rounded-lg bg-rose-50">Sil</button>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function openFromLibrary(id) {
@@ -537,17 +557,81 @@ ${chunks[i]}
     }
 
     function safeFilename(name) {
-      return (name || 'SenaryoKitap').replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ _-]/g, '').trim() || 'SenaryoKitap';
+      return (name || 'SenaryoKitap').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').trim() || 'SenaryoKitap';
     }
 
-    function downloadTXT() {
+    function showExportMsg(msg) {
+      const el = document.getElementById('exportStatus');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    // Android APK (Capacitor) + Web Tarayıcı uyumlu ortak kaydetme/paylaşma fonksiyonu
+    async function saveAndShareFile(base64Data, filename, mimeType) {
+      const Cap = window.Capacitor;
+      if (Cap && Cap.Plugins && Cap.Plugins.Filesystem && Cap.Plugins.Share) {
+        try {
+          showExportMsg('Dosya hazırlanıyor...');
+          const writeRes = await Cap.Plugins.Filesystem.writeFile({
+            path: filename,
+            data: base64Data,
+            directory: 'CACHE'
+          });
+          await Cap.Plugins.Share.share({
+            title: filename,
+            url: writeRes.uri,
+            dialogTitle: 'Dosyayı Kaydet veya Paylaş'
+          });
+          showExportMsg('✓ Dosya hazırlandı: ' + filename);
+          return;
+        } catch (err) {
+          alert('Dosya kaydetme hatası: ' + (err.message || err));
+          return;
+        }
+      }
+
+      // Web tarayıcı yedeği
+      const byteChars = atob(base64Data);
+      const byteNums = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+      const blob = new Blob([new Uint8Array(byteNums)], { type: mimeType });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      showExportMsg('✓ İndirildi: ' + filename);
+    }
+
+    async function copyBookText() {
       if (!currentBookText) return;
-      const blob = new Blob(['\uFEFF' + currentBookTitle + '\n\n' + currentBookText], { type: 'text/plain;charset=utf-8' });
-      triggerDownload(blob, safeFilename(currentBookTitle) + '.txt');
+      const full = currentBookTitle + '\n\n' + currentBookText;
+      try {
+        await navigator.clipboard.writeText(full);
+        showExportMsg('✓ Bölüm metni panoya kopyalandı!');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = full;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showExportMsg('✓ Bölüm metni panoya kopyalandı!');
+      }
+    }
+
+    async function downloadTXT() {
+      if (!currentBookText) return;
+      const text = '\uFEFF' + currentBookTitle + '\n\n' + currentBookText;
+      const base64 = btoa(unescape(encodeURIComponent(text)));
+      await saveAndShareFile(base64, safeFilename(currentBookTitle) + '.txt', 'text/plain;charset=utf-8');
     }
 
     function downloadPDF() {
       if (!currentBookText) return;
+      showExportMsg('PDF oluşturuluyor...');
       const paragraphs = currentBookText.split(/\n{2,}/).map(p => ({
         text: p.trim() === '---' ? '* * *' : p.trim(),
         alignment: p.trim() === '---' ? 'center' : 'justify',
@@ -562,11 +646,14 @@ ${chunks[i]}
         footer: (currentPage, pageCount) => ({ text: `${currentPage} / ${pageCount}`, alignment: 'center', fontSize: 9, color: '#666' }),
         defaultStyle: { font: 'Roboto', fontSize: 11 }
       };
-      pdfMake.createPdf(docDef).download(safeFilename(currentBookTitle) + '.pdf');
+      pdfMake.createPdf(docDef).getBase64(async (base64) => {
+        await saveAndShareFile(base64, safeFilename(currentBookTitle) + '.pdf', 'application/pdf');
+      });
     }
 
     async function downloadDOCX() {
       if (!currentBookText) return;
+      showExportMsg('Word (.docx) oluşturuluyor...');
       const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const parasXml = [
         `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>${esc(currentBookTitle)}</w:t></w:r></w:p>`,
@@ -580,17 +667,8 @@ ${chunks[i]}
       zip.folder('_rels').file('.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
       zip.folder('word').file('document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${parasXml}</w:body></w:document>`);
 
-      const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-      triggerDownload(blob, safeFilename(currentBookTitle) + '.docx');
-    }
-
-    function triggerDownload(blob, filename) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      const base64 = await zip.generateAsync({ type: 'base64' });
+      await saveAndShareFile(base64, safeFilename(currentBookTitle) + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     }
   </script>
 
