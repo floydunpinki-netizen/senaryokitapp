@@ -14,7 +14,16 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap');
-    body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input, textarea, .selectable-area, .selectable-area * {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
     .book-font { font-family: 'Lora', Georgia, serif; }
     .theme-light { background-color: #ffffff; color: #1f2937; }
     .theme-sepia { background-color: #f6efe2; color: #3d2f22; }
@@ -158,11 +167,11 @@
           <p id="exportStatus" class="text-[11px] text-emerald-700 font-medium text-center hidden"></p>
         </div>
 
-        <!-- Kitap İçeriği -->
+        <!-- Kitap İçeriği (Sadece metin alanı seçilebilir) -->
         <article id="readerCard" class="theme-light rounded-2xl border border-slate-200 p-6 shadow-sm book-font">
           <h2 id="readerTitle" class="text-xl font-bold mb-1.5 text-center"></h2>
           <p id="readerStats" class="text-xs text-center opacity-60 mb-5 font-sans"></p>
-          <div id="readerContent" class="book-prose text-[16px]"></div>
+          <div id="readerContent" class="selectable-area book-prose text-[16px]"></div>
         </article>
 
         <!-- Alt İndirme Çubuğu -->
@@ -564,38 +573,75 @@ ${chunks[i]}
       const el = document.getElementById('exportStatus');
       el.textContent = msg;
       el.classList.remove('hidden');
-      setTimeout(() => el.classList.add('hidden'), 3500);
+      setTimeout(() => el.classList.add('hidden'), 4500);
     }
 
-    // Android APK (Capacitor) + Web Tarayıcı uyumlu ortak kaydetme/paylaşma fonksiyonu
+    function base64ToBlob(base64Data, mimeType) {
+      const byteChars = atob(base64Data);
+      const byteNums = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+      return new Blob([new Uint8Array(byteNums)], { type: mimeType });
+    }
+
+    // Android APK (Capacitor) + Web Share + Tarayıcı uyumlu kaydetme/paylaşma
     async function saveAndShareFile(base64Data, filename, mimeType) {
       const Cap = window.Capacitor;
-      if (Cap && Cap.Plugins && Cap.Plugins.Filesystem && Cap.Plugins.Share) {
+      const Filesystem = Cap?.Plugins?.Filesystem;
+      const Share = Cap?.Plugins?.Share;
+
+      if (Filesystem) {
         try {
-          showExportMsg('Dosya hazırlanıyor...');
-          const writeRes = await Cap.Plugins.Filesystem.writeFile({
+          showExportMsg('Dosya cihaza kaydediliyor...');
+          let savedToDocs = false;
+
+          // 1) Belgeler / SenaryoKitap klasörüne kalıcı kaydetmeyi dene
+          try {
+            await Filesystem.writeFile({
+              path: 'SenaryoKitap/' + filename,
+              data: base64Data,
+              directory: 'DOCUMENTS',
+              recursive: true
+            });
+            savedToDocs = true;
+          } catch (_) {}
+
+          // 2) Önbelleğe yazıp Android Paylaş / Kaydet menüsünü aç
+          const writeRes = await Filesystem.writeFile({
             path: filename,
             data: base64Data,
             directory: 'CACHE'
           });
-          await Cap.Plugins.Share.share({
-            title: filename,
-            url: writeRes.uri,
-            dialogTitle: 'Dosyayı Kaydet veya Paylaş'
-          });
-          showExportMsg('✓ Dosya hazırlandı: ' + filename);
+
+          if (Share) {
+            await Share.share({
+              title: filename,
+              files: [writeRes.uri],
+              dialogTitle: 'Dosyayı Kaydet veya Paylaş'
+            });
+          }
+
+          showExportMsg(savedToDocs
+            ? `✓ Belgeler/SenaryoKitap/${filename} kaydedildi!`
+            : `✓ Dosya hazırlandı: ${filename}`);
           return;
         } catch (err) {
-          alert('Dosya kaydetme hatası: ' + (err.message || err));
+          alert('Dosya kaydetme hatası: ' + (err?.message || JSON.stringify(err)));
           return;
         }
       }
 
-      // Web tarayıcı yedeği
-      const byteChars = atob(base64Data);
-      const byteNums = new Array(byteChars.length);
-      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
-      const blob = new Blob([new Uint8Array(byteNums)], { type: mimeType });
+      // Web Share API yedeği (Mobil tarayıcılar için)
+      const blob = base64ToBlob(base64Data, mimeType);
+      const file = new File([blob], filename, { type: mimeType });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: filename });
+          showExportMsg('✓ Paylaşıldı: ' + filename);
+          return;
+        } catch (_) {}
+      }
+
+      // Masaüstü tarayıcı yedeği
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = filename;
